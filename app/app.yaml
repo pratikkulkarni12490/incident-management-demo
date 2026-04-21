@@ -1,0 +1,12 @@
+command:
+  - uvicorn
+  - main:app
+  - --host
+  - 0.0.0.0
+  - --port
+  - "8000"
+env:
+  - name: DATABRICKS_SQL_WAREHOUSE_HTTP_PATH
+    value: "/sql/1.0/warehouses/aed513fadd7d8a50"
+  - name: GENIE_SPACE_ID
+    value: "01f13d8cf02415e8acd3631001c36786"

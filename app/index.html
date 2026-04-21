@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Incident Management — Config & Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', -apple-system, sans-serif; background: #0a0e14; color: #c5cdd8; }
+.header { background: #131a24; border-bottom: 1px solid #1e2d3d; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 20px; color: #e8ecf1; }
+.header h1 span { color: #ff6b35; }
+.header .status { font-size: 13px; color: #5a6e82; }
+.header .status .live { color: #00d4aa; font-weight: 600; }
+
+.tabs { display: flex; background: #131a24; border-bottom: 1px solid #1e2d3d; padding: 0 24px; }
+.tab { padding: 12px 20px; cursor: pointer; color: #5a6e82; font-size: 13px; font-weight: 600; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.tab:hover { color: #c5cdd8; }
+.tab.active { color: #ff6b35; border-bottom-color: #ff6b35; }
+
+.content { padding: 24px; max-width: 1400px; margin: 0 auto; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Stats bar */
+.stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: #131a24; border: 1px solid #1e2d3d; border-radius: 8px; padding: 16px; text-align: center; }
+.stat-card .value { font-size: 28px; font-weight: 800; color: #e8ecf1; }
+.stat-card .label { font-size: 11px; color: #5a6e82; text-transform: uppercase; margin-top: 4px; }
+.stat-card.alert .value { color: #ff4757; }
+.stat-card.ok .value { color: #00d4aa; }
+
+/* Equipment cards */
+.equipment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.equip-card { background: #131a24; border: 1px solid #1e2d3d; border-radius: 10px; padding: 20px; transition: border-color 0.3s; }
+.equip-card.faulting { border-color: #ff4757; background: #1a1215; }
+.equip-card .equip-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.equip-card .equip-name { font-size: 16px; font-weight: 700; color: #e8ecf1; }
+.equip-card .equip-id { font-size: 12px; color: #5a6e82; }
+.equip-card .equip-type { font-size: 11px; color: #ff6b35; background: #2a1a12; padding: 2px 8px; border-radius: 4px; }
+.equip-card .equip-meta { font-size: 12px; color: #5a6e82; margin-bottom: 12px; }
+
+/* Fault controls */
+.fault-controls { background: #0d1117; border: 1px solid #1e2d3d; border-radius: 6px; padding: 12px; margin-top: 8px; }
+.fault-controls label { font-size: 12px; color: #8b9bb4; display: block; margin-bottom: 4px; }
+.fault-controls select, .fault-controls button { font-size: 13px; padding: 6px 12px; border-radius: 4px; border: 1px solid #1e2d3d; background: #1a2233; color: #c5cdd8; cursor: pointer; }
+.fault-controls select { width: 100%; margin-bottom: 8px; }
+.btn-inject { background: #ff4757 !important; color: white !important; font-weight: 600; border: none !important; width: 100%; }
+.btn-inject:hover { background: #e8414f !important; }
+.btn-clear { background: #00d4aa !important; color: #0a0e14 !important; font-weight: 600; border: none !important; width: 100%; }
+.btn-clear:hover { background: #00c49a !important; }
+.status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+.status-normal { background: #0d2818; color: #00d4aa; }
+.status-fault { background: #2d1215; color: #ff4757; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+/* Sensor table */
+.sensor-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sensor-table th { text-align: left; padding: 10px 12px; background: #1a2233; color: #8b9bb4; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid #1e2d3d; }
+.sensor-table td { padding: 8px 12px; border-bottom: 1px solid #141c28; }
+.sensor-table tr:hover { background: #141c28; }
+.sensor-table input { width: 70px; background: #0d1117; border: 1px solid #1e2d3d; color: #c5cdd8; padding: 4px 6px; border-radius: 3px; font-size: 12px; text-align: right; }
+.sensor-table input:focus { border-color: #ff6b35; outline: none; }
+.btn-save-sensor { background: #ff6b35; color: white; border: none; padding: 4px 10px; border-radius: 3px; cursor: pointer; font-size: 11px; }
+.btn-save-sensor:hover { background: #e85a2a; }
+
+/* Live monitor */
+.live-panel { background: #131a24; border: 1px solid #1e2d3d; border-radius: 10px; padding: 16px; }
+.live-panel h3 { font-size: 14px; color: #e8ecf1; margin-bottom: 12px; }
+
+/* Anomaly/trip feed */
+.event-feed { max-height: 400px; overflow-y: auto; }
+.event-item { padding: 10px 12px; border-bottom: 1px solid #141c28; font-size: 12px; }
+.event-item .event-time { color: #5a6e82; }
+.event-item .event-sensor { color: #e8ecf1; font-weight: 600; }
+.event-item.anomaly { border-left: 3px solid #ffb020; }
+.event-item.trip { border-left: 3px solid #ff4757; }
+.event-item .event-detail { color: #8b9bb4; margin-top: 2px; }
+
+/* Latest readings */
+.reading-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.reading-card { background: #0d1117; border-radius: 6px; padding: 10px; }
+.reading-card .sensor-label { font-size: 11px; color: #5a6e82; }
+.reading-card .sensor-value { font-size: 20px; font-weight: 700; color: #e8ecf1; }
+.reading-card .sensor-unit { font-size: 11px; color: #5a6e82; }
+.reading-card.breach { border: 1px solid #ff4757; }
+.reading-card.warning { border: 1px solid #ffb020; }
+.reading-card.normal { border: 1px solid #1e2d3d; }
+
+/* Fault scenarios table */
+.scenario-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.scenario-table th { text-align: left; padding: 10px 12px; background: #1a2233; color: #8b9bb4; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid #1e2d3d; }
+.scenario-table td { padding: 8px 12px; border-bottom: 1px solid #141c28; vertical-align: top; }
+.scenario-table tr:hover { background: #141c28; }
+.severity-badge { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 600; }
+.severity-CRITICAL { background: #2d1215; color: #ff4757; }
+.severity-HIGH { background: #2d1a12; color: #ff6b35; }
+.severity-MEDIUM { background: #2d2812; color: #ffb020; }
+.severity-LOW { background: #0d2818; color: #00d4aa; }
+
+/* Investigation reports */
+.inv-card { background:#131a24; border:1px solid #1e2d3d; border-radius:10px; margin-bottom:16px; overflow:hidden; }
+.inv-header { padding:16px 20px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+.inv-header:hover { background:#141c28; }
+.inv-header .inv-title { font-size:14px; font-weight:700; color:#e8ecf1; }
+.inv-header .inv-meta { font-size:12px; color:#5a6e82; margin-top:2px; }
+.inv-header .inv-badge { background:#2d1215; color:#ff4757; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:600; }
+.inv-body { padding:0 20px 20px; display:none; }
+.inv-body.open { display:block; }
+.inv-report { font-size:13px; line-height:1.8; color:#c5cdd8; }
+.inv-report strong { color:#e8ecf1; }
+.inv-report h1,.inv-report h2,.inv-report h3 { color:#ff6b35; font-size:15px; margin:16px 0 8px; }
+.inv-refs { display:flex; gap:16px; margin-top:16px; }
+.inv-ref-section { flex:1; background:#0d1117; border:1px solid #1e2d3d; border-radius:6px; padding:12px; }
+.inv-ref-section h4 { font-size:12px; color:#ff6b35; text-transform:uppercase; margin:0 0 8px; }
+.inv-ref-section li { font-size:12px; color:#8b9bb4; margin-bottom:4px; }
+
+/* Collapsible equipment sensor panels */
+.eq-sensor-panel { max-height:0; transition: max-height 0.3s ease, padding 0.3s ease; }
+.eq-sensor-panel.open { max-height:600px; }
+.eq-arrow { transition: transform 0.2s; display:inline-block; }
+.eq-arrow.open { transform: rotate(90deg); }
+
+/* Chart container */
+.chart-container { position: relative; height: 250px; margin-top: 12px; }
+
+/* Genie Chat */
+.genie-container { display:flex; flex-direction:column; height: calc(100vh - 140px); }
+.genie-header { margin-bottom:16px; }
+.genie-suggestions { margin-bottom:16px; }
+.suggestion-label { font-size:12px; color:#5a6e82; text-transform:uppercase; margin-bottom:8px; }
+.suggestion-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.suggestion-chip { background:#131a24; border:1px solid #1e2d3d; color:#8b9bb4; padding:8px 14px; border-radius:20px; font-size:12px; cursor:pointer; transition:all 0.2s; }
+.suggestion-chip:hover { border-color:#ff6b35; color:#ff6b35; background:#1a1410; }
+
+.genie-chat { flex:1; overflow-y:auto; padding:8px 0; display:flex; flex-direction:column; gap:16px; min-height:200px; }
+
+.genie-msg { max-width:90%; animation: fadeIn 0.3s ease; }
+.genie-msg.user { align-self:flex-end; }
+.genie-msg.assistant { align-self:flex-start; }
+.genie-msg .msg-bubble { padding:12px 16px; border-radius:12px; font-size:13px; line-height:1.6; }
+.genie-msg.user .msg-bubble { background:#1a2a44; color:#c5cdd8; border-bottom-right-radius:4px; }
+.genie-msg.assistant .msg-bubble { background:#131a24; border:1px solid #1e2d3d; color:#c5cdd8; border-bottom-left-radius:4px; }
+.genie-msg .msg-label { font-size:10px; color:#5a6e82; margin-bottom:4px; }
+.genie-msg.user .msg-label { text-align:right; }
+
+.genie-msg .msg-thinking { color:#ff6b35; font-size:12px; display:flex; align-items:center; gap:8px; }
+.genie-msg .msg-thinking .dots { display:inline-flex; gap:3px; }
+.genie-msg .msg-thinking .dots span { width:6px; height:6px; background:#ff6b35; border-radius:50%; animation: dotPulse 1.4s infinite; }
+.genie-msg .msg-thinking .dots span:nth-child(2) { animation-delay:0.2s; }
+.genie-msg .msg-thinking .dots span:nth-child(3) { animation-delay:0.4s; }
+@keyframes dotPulse { 0%,80%,100%{opacity:0.3} 40%{opacity:1} }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+.genie-msg .msg-sql-toggle { display:flex; align-items:center; gap:6px; margin-top:10px; cursor:pointer; font-size:11px; color:#5a6e82; user-select:none; }
+.genie-msg .msg-sql-toggle:hover { color:#8b9bb4; }
+.genie-msg .msg-sql-toggle .arrow { transition:transform 0.2s; display:inline-block; }
+.genie-msg .msg-sql-toggle .arrow.open { transform:rotate(90deg); }
+.genie-msg .msg-sql { background:#0d1117; border:1px solid #1e2d3d; border-radius:6px; padding:10px 12px; margin-top:4px; font-family:'Fira Code',monospace; font-size:11px; color:#5a6e82; white-space:pre-wrap; overflow-x:auto; max-height:150px; display:none; }
+.genie-msg .msg-sql.open { display:block; }
+.genie-msg .msg-table-wrap { overflow-x:auto; margin-top:12px; border:1px solid #1e2d3d; border-radius:8px; max-height:400px; overflow-y:auto; }
+.genie-msg table { width:100%; border-collapse:collapse; font-size:13px; }
+.genie-msg table th { background:#1a2233; color:#8b9bb4; text-align:left; padding:10px 12px; font-size:11px; text-transform:uppercase; border-bottom:1px solid #1e2d3d; position:sticky; top:0; z-index:1; }
+.genie-msg table td { padding:8px 12px; border-bottom:1px solid #141c28; color:#e8ecf1; }
+.genie-msg table tr:hover { background:#141c28; }
+.genie-msg table tr:nth-child(even) { background:#0f151d; }
+.genie-msg .msg-description { margin-top:10px; font-size:14px; color:#c5cdd8; line-height:1.6; }
+.genie-msg .msg-row-count { font-size:11px; color:#5a6e82; margin-top:4px; }
+.genie-msg .msg-error { color:#ff4757; margin-top:8px; font-size:12px; }
+.genie-msg .msg-followups { margin-top:14px; padding-top:12px; border-top:1px solid #1e2d3d; }
+.followup-label { font-size:11px; color:#5a6e82; text-transform:uppercase; margin-bottom:8px; }
+.followup-chip { display:inline-block; background:#0d1117; border:1px solid #1e2d3d; color:#8b9bb4; padding:6px 12px; border-radius:16px; font-size:12px; cursor:pointer; margin:0 6px 6px 0; transition:all 0.2s; }
+.followup-chip:hover { border-color:#ff6b35; color:#ff6b35; background:#1a1410; }
+
+.genie-input-area { border-top:1px solid #1e2d3d; padding-top:12px; margin-top:8px; }
+.genie-input-row { display:flex; gap:8px; }
+.genie-input { flex:1; background:#0d1117; border:1px solid #1e2d3d; color:#e8ecf1; padding:12px 16px; border-radius:8px; font-size:14px; outline:none; }
+.genie-input:focus { border-color:#ff6b35; }
+.genie-input::placeholder { color:#3a4a5e; }
+.genie-send { background:#ff6b35; color:white; border:none; padding:12px 24px; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.genie-send:hover { background:#e85a2a; }
+.genie-send:disabled { background:#3a2a1e; cursor:not-allowed; }
+.genie-new-chat { background:transparent; border:1px solid #1e2d3d; color:#5a6e82; padding:4px 12px; border-radius:4px; font-size:11px; cursor:pointer; }
+.genie-new-chat:hover { border-color:#5a6e82; color:#8b9bb4; }
+
+/* Config dropdown */
+.config-menu-wrap { position: relative; }
+.config-dropdown { display:none; position:absolute; top:100%; right:0; background:#131a24; border:1px solid #1e2d3d; border-radius:8px; min-width:180px; z-index:200; box-shadow:0 8px 24px rgba(0,0,0,0.4); overflow:hidden; }
+.config-dropdown.show { display:block; }
+.config-dropdown-item { padding:10px 16px; font-size:13px; color:#8b9bb4; cursor:pointer; transition:all 0.15s; }
+.config-dropdown-item:hover { background:#1a2233; color:#e8ecf1; }
+
+/* Refresh indicator */
+.refresh-indicator { position: fixed; bottom: 20px; right: 20px; background: #131a24; border: 1px solid #1e2d3d; border-radius: 8px; padding: 8px 16px; font-size: 12px; color: #5a6e82; z-index: 100; }
+.refresh-indicator.loading { color: #ff6b35; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1><span>Incident Management</span> — Control Center</h1>
+  <div class="status">
+    <span class="live" id="liveStatus">● CONNECTED</span>
+    &nbsp;|&nbsp; Last update: <span id="lastUpdate">—</span>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="monitor" onclick="switchTab('monitor')">Live Monitor</div>
+  <div class="tab" data-tab="genie" onclick="switchTab('genie')">Ask Genie</div>
+  <div class="tab" data-tab="investigations" onclick="switchTab('investigations')">Investigations</div>
+  <div class="config-menu-wrap" style="margin-left:auto; position:relative;">
+    <div class="tab" onclick="document.getElementById('configDropdown').classList.toggle('show')" style="display:flex; align-items:center; gap:4px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Config
+    </div>
+    <div id="configDropdown" class="config-dropdown">
+      <div class="config-dropdown-item" onclick="switchTab('equipment'); document.getElementById('configDropdown').classList.remove('show');">Equipment Control</div>
+      <div class="config-dropdown-item" onclick="switchTab('sensors'); document.getElementById('configDropdown').classList.remove('show');">Sensor Thresholds</div>
+      <div class="config-dropdown-item" onclick="switchTab('scenarios'); document.getElementById('configDropdown').classList.remove('show');">Fault Scenarios</div>
+    </div>
+  </div>
+</div>
+
+<div class="content">
+
+  <!-- TAB: Investigations -->
+  <div id="tab-investigations" class="tab-content">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+      <div>
+        <h2 style="color:#e8ecf1; margin:0;">AI Incident Investigations</h2>
+        <p style="color:#5a6e82; font-size:13px; margin:4px 0 0;">Auto-generated investigation reports when equipment trips. Powered by RAG over SOPs and past incidents.</p>
+      </div>
+      <button onclick="triggerAutoInvestigate()" style="background:#ff6b35; color:white; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:13px;">Check for New Trips</button>
+    </div>
+    <div id="investigationsContainer"></div>
+  </div>
+
+  <!-- TAB 1: Equipment Control -->
+  <div id="tab-equipment" class="tab-content">
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="equipment-grid" id="equipmentGrid"></div>
+  </div>
+
+  <!-- TAB 2: Sensor Thresholds -->
+  <div id="tab-sensors" class="tab-content">
+    <h2 style="margin-bottom:16px; color:#e8ecf1;">Sensor Configuration</h2>
+    <p style="margin-bottom:16px; color:#5a6e82; font-size:13px;">Edit alarm/trip thresholds and anomaly detection windows. Changes take effect within 60 seconds.</p>
+    <div id="sensorTableContainer"></div>
+  </div>
+
+  <!-- TAB 3: Fault Scenarios -->
+  <div id="tab-scenarios" class="tab-content">
+    <h2 style="margin-bottom:16px; color:#e8ecf1;">Fault Scenarios</h2>
+    <p style="margin-bottom:16px; color:#5a6e82; font-size:13px;">Pre-configured fault injection scenarios. Select these when triggering faults on equipment.</p>
+    <div id="scenarioTableContainer"></div>
+  </div>
+
+  <!-- TAB 4: Live Monitor -->
+  <div id="tab-monitor" class="tab-content active">
+    <div class="stats-bar" id="monitorStats"></div>
+
+    <!-- Sensor trend chart — TOP, first thing visible -->
+    <div class="live-panel">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3>Sensor Trend</h3>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <select id="trendSensorSelect" style="background:#0d1117; border:1px solid #1e2d3d; color:#c5cdd8; padding:6px 10px; border-radius:4px; font-size:12px; min-width:220px;"></select>
+          <select id="trendWindowSelect" style="background:#0d1117; border:1px solid #1e2d3d; color:#c5cdd8; padding:6px 10px; border-radius:4px; font-size:12px;">
+            <option value="10">10 min</option>
+            <option value="30" selected>30 min</option>
+            <option value="60">60 min</option>
+          </select>
+          <button onclick="loadTrend()" style="background:#ff6b35; color:white; border:none; padding:6px 14px; border-radius:4px; cursor:pointer; font-size:12px;">Refresh</button>
+        </div>
+      </div>
+      <div class="chart-container" style="height:280px;"><canvas id="trendChart"></canvas></div>
+    </div>
+
+    <!-- Equipment & Sensor Health -->
+    <div class="live-panel" style="margin-top:16px;">
+      <h3>Equipment & Sensor Health</h3>
+      <div class="reading-grid" id="readingsGrid"></div>
+    </div>
+
+    <!-- Anomaly & Trip Feed — bottom -->
+    <div class="live-panel" style="margin-top:16px;">
+      <h3>Anomaly & Trip Feed</h3>
+      <div class="event-feed" id="eventFeed" style="max-height:250px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- TAB: Ask Genie -->
+  <div id="tab-genie" class="tab-content">
+    <div class="genie-container">
+      <div class="genie-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:36px; height:36px; background:linear-gradient(135deg, #ff6b35, #ff4757); border-radius:8px; display:flex; align-items:center; justify-content:center;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div>
+            <h2 style="color:#e8ecf1; margin:0;">Plant Operations Intelligence</h2>
+            <p style="color:#5a6e82; font-size:13px; margin:2px 0 0;">Ask questions about equipment health, sensor data, anomalies, and trips in natural language.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="genie-suggestions" id="genieSuggestions">
+        <div class="suggestion-label">Try asking:</div>
+        <div class="suggestion-chips">
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">What is the current status of all equipment?</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">Which sensors are outside normal range?</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">Show me anomalies in the last 30 minutes</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">Has any equipment tripped today?</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">What is the health score for each equipment?</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">Show temperature trend for furnace F-101</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">What is the rate of change for compressor C-301 vibration?</button>
+          <button class="suggestion-chip" onclick="askGenie(this.textContent)">Which equipment needs attention right now?</button>
+        </div>
+      </div>
+
+      <div class="genie-chat" id="genieChat"></div>
+
+      <div class="genie-input-area">
+        <div class="genie-input-row">
+          <input type="text" id="genieInput" class="genie-input" placeholder="Ask about equipment health, sensor readings, anomalies..."
+            onkeydown="if(event.key==='Enter') askGenie()">
+          <button class="genie-send" onclick="askGenie()">Ask Genie</button>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button class="genie-new-chat" onclick="genieNewChat()">New conversation</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="refresh-indicator" id="refreshIndicator">Auto-refresh: 2s</div>
+
+<script>
+// ── State ──
+let equipment = [];
+let sensors = [];
+let scenarios = [];
+let trendChart = null;
+let currentTab = 'monitor';
+
+// ── Tab Switch ──
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'sensors') loadSensors();
+  if (tab === 'scenarios') loadScenarios();
+  if (tab === 'equipment') loadEquipment();
+  if (tab === 'monitor') { loadLatestReadings(); loadEvents(); loadMonitorStats(); }
+  if (tab === 'investigations') loadInvestigations();
+}
+
+// ── Equipment ──
+async function loadEquipment() {
+  const res = await fetch('/api/equipment');
+  equipment = await res.json();
+  renderEquipment();
+}
+
+function renderEquipment() {
+  // Stats
+  const total = equipment.length;
+  const faulting = equipment.filter(e => e.inject_fault).length;
+  const normal = total - faulting;
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat-card ok"><div class="value">${total}</div><div class="label">Total Equipment</div></div>
+    <div class="stat-card ok"><div class="value">${normal}</div><div class="label">Normal</div></div>
+    <div class="stat-card ${faulting ? 'alert' : 'ok'}"><div class="value">${faulting}</div><div class="label">Faults Active</div></div>
+    <div class="stat-card"><div class="value" id="readingCount">—</div><div class="label">Total Readings</div></div>
+  `;
+  loadStats();
+
+  // Cards
+  const grid = document.getElementById('equipmentGrid');
+  grid.innerHTML = equipment.map(e => {
+    const isFault = e.inject_fault;
+    const eqScenarios = scenarios.filter(s => s.equipment_id === e.equipment_id);
+    // Preserve current dropdown selection if user has picked something
+    const currentSelect = document.getElementById('fault-select-' + e.equipment_id);
+    const currentSelection = currentSelect ? currentSelect.value : '';
+    const optionsHtml = eqScenarios.map(s =>
+      `<option value="${s.fault_type}" ${(currentSelection === s.fault_type || e.fault_type === s.fault_type) ? 'selected' : ''}>${s.fault_type} — ${s.severity}</option>`
+    ).join('');
+
+    return `
+    <div class="equip-card ${isFault ? 'faulting' : ''}">
+      <div class="equip-header">
+        <div>
+          <div class="equip-name">${e.equipment_name}</div>
+          <div class="equip-id">${e.equipment_id} · ${e.unit} · Criticality: ${e.criticality}</div>
+        </div>
+        <span class="equip-type">${e.equipment_type}</span>
+      </div>
+      <div class="equip-meta">
+        Status: <span class="status-badge ${isFault ? 'status-fault' : 'status-normal'}">${isFault ? 'FAULT: ' + (e.fault_type || '?') : 'NORMAL'}</span>
+        ${isFault && e.fault_start_time ? ' · Started: ' + new Date(e.fault_start_time).toLocaleTimeString() : ''}
+      </div>
+      <div class="fault-controls">
+        ${isFault ? `
+          <button class="btn-clear" onclick="clearFault('${e.equipment_id}')">Clear Fault — Return to Normal</button>
+        ` : `
+          <label>Inject Fault Scenario:</label>
+          <select id="fault-select-${e.equipment_id}">
+            <option value="">— Select scenario —</option>
+            ${optionsHtml}
+          </select>
+          <button class="btn-inject" onclick="injectFault('${e.equipment_id}')">Inject Fault</button>
+        `}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function injectFault(equipmentId) {
+  const select = document.getElementById('fault-select-' + equipmentId);
+  const faultType = select ? select.value : '';
+  if (!faultType) { alert('Select a fault scenario first'); return; }
+  if (!confirm(`Inject "${faultType}" fault on ${equipmentId}?`)) return;
+
+  await fetch('/api/equipment/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ equipment_id: equipmentId, inject_fault: true, fault_type: faultType })
+  });
+  loadEquipment();
+}
+
+async function clearFault(equipmentId) {
+  await fetch('/api/equipment/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ equipment_id: equipmentId, inject_fault: false })
+  });
+  loadEquipment();
+}
+
+async function loadStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const stats = await res.json();
+    const el = document.getElementById('readingCount');
+    if (el) el.textContent = (stats.total_readings || 0).toLocaleString();
+    document.getElementById('lastUpdate').textContent = stats.last_reading
+      ? new Date(stats.last_reading).toLocaleTimeString() : '—';
+  } catch (e) {}
+}
+
+// ── Sensors ──
+async function loadSensors() {
+  const res = await fetch('/api/sensors');
+  sensors = await res.json();
+  renderSensorTable();
+}
+
+function renderSensorTable() {
+  const grouped = {};
+  sensors.forEach(s => {
+    if (!grouped[s.equipment_id]) grouped[s.equipment_id] = [];
+    grouped[s.equipment_id].push(s);
+  });
+
+  let html = '';
+  for (const [eqId, eqSensors] of Object.entries(grouped)) {
+    const eq = equipment.find(e => e.equipment_id === eqId);
+    html += `<h3 style="margin:20px 0 8px; color:#ff6b35;">${eqId} — ${eq ? eq.equipment_name : ''}</h3>`;
+    html += `<table class="sensor-table"><thead><tr>
+      <th>Sensor ID</th><th>Name</th><th>Type</th><th>Unit</th>
+      <th>Normal Min</th><th>Normal Max</th>
+      <th>Alarm Low</th><th>Alarm High</th>
+      <th>Trip Low</th><th>Trip High</th>
+      <th>Anomaly Window</th><th>Noise %</th><th></th>
+    </tr></thead><tbody>`;
+
+    eqSensors.forEach(s => {
+      html += `<tr>
+        <td style="color:#e8ecf1; font-weight:600;">${s.sensor_id}</td>
+        <td>${s.sensor_name}</td>
+        <td>${s.sensor_type}</td>
+        <td>${s.unit_of_measure}</td>
+        <td><input id="nm-${s.sensor_id}" value="${s.normal_min ?? ''}"></td>
+        <td><input id="nx-${s.sensor_id}" value="${s.normal_max ?? ''}"></td>
+        <td><input id="al-${s.sensor_id}" value="${s.alarm_low ?? ''}"></td>
+        <td><input id="ah-${s.sensor_id}" value="${s.alarm_high ?? ''}"></td>
+        <td><input id="tl-${s.sensor_id}" value="${s.trip_low ?? ''}"></td>
+        <td><input id="th-${s.sensor_id}" value="${s.trip_high ?? ''}"></td>
+        <td><input id="aw-${s.sensor_id}" value="${s.anomaly_window_min ?? 5}" style="width:50px;"> min</td>
+        <td><input id="np-${s.sensor_id}" value="${s.noise_pct ?? 0.5}" style="width:50px;"></td>
+        <td><button class="btn-save-sensor" onclick="saveSensor('${s.sensor_id}')">Save</button></td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+  }
+  document.getElementById('sensorTableContainer').innerHTML = html;
+}
+
+async function saveSensor(sensorId) {
+  const getVal = (prefix) => {
+    const el = document.getElementById(prefix + sensorId);
+    return el && el.value !== '' ? parseFloat(el.value) : null;
+  };
+  const body = {
+    sensor_id: sensorId,
+    normal_min: getVal('nm-'), normal_max: getVal('nx-'),
+    alarm_low: getVal('al-'), alarm_high: getVal('ah-'),
+    trip_low: getVal('tl-'), trip_high: getVal('th-'),
+    anomaly_window_min: getVal('aw-'), noise_pct: getVal('np-')
+  };
+  await fetch('/api/sensors/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const btn = event.target;
+  btn.textContent = '✓ Saved';
+  btn.style.background = '#00d4aa';
+  setTimeout(() => { btn.textContent = 'Save'; btn.style.background = ''; }, 1500);
+}
+
+// ── Fault Scenarios ──
+async function loadScenarios() {
+  const res = await fetch('/api/fault_scenarios');
+  scenarios = await res.json();
+  renderScenarios();
+}
+
+function renderScenarios() {
+  let html = `<table class="scenario-table"><thead><tr>
+    <th>Equipment</th><th>Fault Type</th><th>Severity</th>
+    <th>Description</th><th>Affected Sensors</th><th>Duration</th>
+  </tr></thead><tbody>`;
+
+  scenarios.forEach(s => {
+    html += `<tr>
+      <td style="color:#e8ecf1; font-weight:600;">${s.equipment_id}</td>
+      <td>${s.fault_type}</td>
+      <td><span class="severity-badge severity-${s.severity}">${s.severity}</span></td>
+      <td style="max-width:300px; font-size:12px;">${s.description}</td>
+      <td style="font-size:12px; color:#8b9bb4;">${s.affected_sensors}</td>
+      <td>${s.duration_min} min</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('scenarioTableContainer').innerHTML = html;
+}
+
+// ── Live Monitor ──
+async function loadLatestReadings() {
+  try {
+    const res = await fetch('/api/live/latest');
+    const readings = await res.json();
+    const grid = document.getElementById('readingsGrid');
+    if (!grid) return;
+
+    // Populate trend selector with grouped options
+    const select = document.getElementById('trendSensorSelect');
+    if (select && select.options.length <= 1) {
+      const byEquip = {};
+      readings.forEach(r => {
+        if (!byEquip[r.equipment_id]) byEquip[r.equipment_id] = [];
+        byEquip[r.equipment_id].push(r);
+      });
+      let optHtml = '';
+      for (const [eqId, eqReadings] of Object.entries(byEquip)) {
+        const eq = equipment.find(e => e.equipment_id === eqId);
+        optHtml += `<optgroup label="${eqId} — ${eq ? eq.equipment_name : ''}">`;
+        eqReadings.forEach(r => {
+          optHtml += `<option value="${r.sensor_id}">${r.sensor_id} — ${r.sensor_name}</option>`;
+        });
+        optHtml += '</optgroup>';
+      }
+      select.innerHTML = optHtml;
+      // Default select first temperature sensor and auto-load trend
+      const defaultSensor = readings.find(r => r.sensor_id.startsWith('TI')) || readings[0];
+      if (defaultSensor) {
+        select.value = defaultSensor.sensor_id;
+        if (!trendChart) loadTrend();
+      }
+    }
+
+    // Group by equipment and compute health
+    const grouped = {};
+    readings.forEach(r => {
+      if (!grouped[r.equipment_id]) grouped[r.equipment_id] = [];
+      grouped[r.equipment_id].push(r);
+    });
+
+    let html = '';
+    let eqIndex = 0;
+    const eqKeys = Object.keys(grouped);
+
+    for (const [eqId, eqReadings] of Object.entries(grouped)) {
+      const eq = equipment.find(e => e.equipment_id === eqId);
+      const isFirst = eqIndex === 0;
+      // Auto-expand first equipment OR any equipment with faults/warnings
+      const panelId = 'sensors-' + eqId;
+
+      // Compute equipment health score
+      let totalSensors = 0, normalCount = 0, warningCount = 0, breachCount = 0;
+      const sensorStatuses = [];
+      eqReadings.forEach(r => {
+        const sensor = sensors.find(s => s.sensor_id === r.sensor_id) || {};
+        let status = 'normal';
+        if ((sensor.trip_high && r.value >= sensor.trip_high) || (sensor.trip_low && r.value <= sensor.trip_low)) {
+          status = 'breach'; breachCount++;
+        } else if ((sensor.alarm_high && r.value >= sensor.alarm_high) || (sensor.alarm_low && r.value <= sensor.alarm_low)) {
+          status = 'warning'; warningCount++;
+        } else {
+          const range = (sensor.normal_max || 0) - (sensor.normal_min || 0);
+          if (sensor.alarm_high && r.value > (sensor.normal_max || 0) && r.value < sensor.alarm_high) {
+            status = 'caution';
+          } else if (sensor.alarm_low && r.value < (sensor.normal_min || 0) && r.value > sensor.alarm_low) {
+            status = 'caution';
+          }
+          if (status === 'normal') normalCount++;
+        }
+        totalSensors++;
+        sensorStatuses.push({ ...r, sensor, status });
+      });
+
+      let eqHealth = 'healthy', eqColor = '#00d4aa', eqBg = '#0d2818', eqBorder = '#0d3820';
+      let eqIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00d4aa" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>';
+      let healthScore = Math.round(((totalSensors - breachCount * 3 - warningCount * 1.5) / totalSensors) * 100);
+      healthScore = Math.max(0, Math.min(100, healthScore));
+
+      if (breachCount > 0) {
+        eqHealth = 'CRITICAL'; eqColor = '#ff4757'; eqBg = '#2d1215'; eqBorder = '#5a1a1f';
+        eqIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4757" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+      } else if (warningCount > 0) {
+        eqHealth = 'WARNING'; eqColor = '#ffb020'; eqBg = '#2d2812'; eqBorder = '#5a4a1a';
+        eqIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffb020" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      } else if (warningCount === 0 && breachCount === 0 && eq && eq.inject_fault) {
+        eqHealth = 'DEGRADING'; eqColor = '#ff6b35'; eqBg = '#2a1a12'; eqBorder = '#4a2a15';
+        eqIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff6b35" stroke-width="2.5"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>';
+      } else {
+        eqHealth = 'HEALTHY'; healthScore = 100;
+      }
+
+      // Preserve expanded state across refreshes
+      const existingPanel = document.getElementById(panelId);
+      const wasExpanded = existingPanel ? existingPanel.classList.contains('open') : (isFirst || breachCount > 0 || warningCount > 0);
+
+      // Equipment header — clickable to toggle sensors
+      html += `<div style="grid-column: 1/-1; margin-top:${eqIndex === 0 ? '8' : '8'}px;">
+        <div onclick="document.getElementById('${panelId}').classList.toggle('open'); this.querySelector('.eq-arrow').classList.toggle('open');"
+          style="background:${eqBg}; border:1px solid ${eqBorder}; border-radius:${wasExpanded ? '10px 10px 0 0' : '10px'}; padding:12px 18px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; transition: border-radius 0.2s;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="eq-arrow ${wasExpanded ? 'open' : ''}" style="color:#5a6e82; font-size:12px; transition:transform 0.2s; display:inline-block;">&#9654;</span>
+            <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center;">${eqIcon}</div>
+            <div>
+              <div style="font-size:14px; font-weight:700; color:#e8ecf1;">${eqId} — ${eq ? eq.equipment_name : ''}</div>
+              <div style="font-size:11px; color:#5a6e82; margin-top:1px;">${eq ? eq.equipment_type : ''} · ${eq ? eq.unit : ''} · Criticality: ${eq ? eq.criticality : ''}</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:16px;">
+            <div style="text-align:center;">
+              <div style="font-size:22px; font-weight:800; color:${eqColor};">${healthScore}%</div>
+              <div style="font-size:10px; color:#5a6e82;">HEALTH</div>
+            </div>
+            <div style="font-size:12px; font-weight:700; color:${eqColor}; background:${eqBg}; border:1px solid ${eqColor}; padding:3px 12px; border-radius:12px;">${eqHealth}</div>
+            <div style="font-size:12px; min-width:80px; text-align:right;">
+              <span style="color:#00d4aa;"><span style="display:inline-block; width:6px; height:6px; background:#00d4aa; border-radius:50; margin-right:3px;"></span>${normalCount}</span>
+              ${warningCount > 0 ? `<span style="color:#ffb020; margin-left:6px;"><span style="display:inline-block; width:6px; height:6px; background:#ffb020; border-radius:50%; margin-right:3px;"></span>${warningCount}</span>` : ''}
+              ${breachCount > 0 ? `<span style="color:#ff4757; margin-left:6px;"><span style="display:inline-block; width:6px; height:6px; background:#ff4757; border-radius:50%; margin-right:3px;"></span>${breachCount}</span>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div id="${panelId}" class="eq-sensor-panel ${wasExpanded ? 'open' : ''}" style="border:1px solid ${eqBorder}; border-top:none; border-radius:0 0 10px 10px; background:#0a0e14; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(185px, 1fr)); gap:8px; padding:12px;">`;
+
+      // Sensor reading cards
+      sensorStatuses.forEach(r => {
+        const s = r.sensor;
+        let cardBg = '#0d1117', cardBorder = '#1e2d3d', valueColor = '#e8ecf1', barColor = '#00d4aa';
+        if (r.status === 'breach') { cardBg = '#1a0d0f'; cardBorder = '#ff4757'; valueColor = '#ff4757'; barColor = '#ff4757'; }
+        else if (r.status === 'warning') { cardBg = '#1a1508'; cardBorder = '#ffb020'; valueColor = '#ffb020'; barColor = '#ffb020'; }
+        else if (r.status === 'caution') { cardBg = '#13150d'; cardBorder = '#5a6e30'; valueColor = '#b8cc60'; barColor = '#b8cc60'; }
+
+        let barPct = 50;
+        if (s.alarm_low != null && s.alarm_high != null) {
+          barPct = Math.max(0, Math.min(100, ((r.value - s.alarm_low) / (s.alarm_high - s.alarm_low)) * 100));
+        } else if (s.normal_min != null && s.normal_max != null) {
+          barPct = Math.max(0, Math.min(100, ((r.value - s.normal_min) / (s.normal_max - s.normal_min)) * 100));
+        }
+
+        html += `<div style="background:${cardBg}; border:1px solid ${cardBorder}; border-radius:6px; padding:8px 10px; cursor:pointer; transition: border-color 0.3s;" onclick="event.stopPropagation(); selectTrendSensor('${r.sensor_id}')">
+          <div class="sensor-label">${r.sensor_id} · ${r.sensor_name}</div>
+          <div style="font-size:18px; font-weight:700; color:${valueColor}; margin:3px 0;">${r.value.toFixed(1)} <span class="sensor-unit">${r.unit_of_measure}</span></div>
+          <div style="height:3px; background:#1e2d3d; border-radius:2px; overflow:hidden; margin-top:3px;">
+            <div style="height:100%; width:${barPct}%; background:${barColor}; border-radius:2px; transition: width 0.5s;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:9px; color:#5a6e82; margin-top:2px;">
+            <span>${s.alarm_low != null ? s.alarm_low : s.normal_min ?? ''}</span>
+            <span>${s.alarm_high != null ? s.alarm_high : s.normal_max ?? ''}</span>
+          </div>
+        </div>`;
+      });
+
+      html += `</div></div></div>`;
+      eqIndex++;
+    }
+    grid.innerHTML = html;
+  } catch (e) {}
+}
+
+function selectTrendSensor(sensorId) {
+  document.getElementById('trendSensorSelect').value = sensorId;
+  loadTrend();
+}
+
+async function loadEvents() {
+  try {
+    const [anomRes, tripRes] = await Promise.all([
+      fetch('/api/live/anomalies'),
+      fetch('/api/live/trips')
+    ]);
+    const anomalies = await anomRes.json();
+    const trips = await tripRes.json();
+
+    const feed = document.getElementById('eventFeed');
+    if (!feed) return;
+
+    let events = [];
+    trips.forEach(t => events.push({
+      time: t.tripped_at, type: 'trip',
+      html: `<div class="event-item trip">
+        <span class="event-time">${new Date(t.tripped_at).toLocaleTimeString()}</span>
+        <span style="color:#ff4757; margin-left:8px; font-weight:600;">TRIP</span>
+        <span class="event-sensor" style="margin-left:8px;">${t.equipment_name} (${t.equipment_id})</span>
+        <div class="event-detail">${t.trigger_sensor_name} (${t.trigger_sensor}): ${t.value?.toFixed(1)} exceeded ${t.breach_type === 'TRIP_HIGH' ? 'high' : 'low'} limit ${t.trip_limit?.toFixed(1)}</div>
+      </div>`
+    }));
+    anomalies.forEach(a => events.push({
+      time: a.detected_at, type: 'anomaly',
+      html: `<div class="event-item anomaly">
+        <span class="event-time">${new Date(a.detected_at).toLocaleTimeString()}</span>
+        <span style="color:#ffb020; margin-left:8px; font-weight:600;">${a.severity}</span>
+        <span class="event-sensor" style="margin-left:8px;">${a.equipment_name}</span>
+        <div class="event-detail">${a.sensor_name} (${a.sensor_id}): ${a.breach_value?.toFixed(1)} ${a.breach_type === 'HIGH_ALARM' ? '>' : '<'} ${a.threshold?.toFixed(1)} for ${a.duration_sec}s</div>
+      </div>`
+    }));
+
+    events.sort((a, b) => new Date(b.time) - new Date(a.time));
+    feed.innerHTML = events.length ? events.map(e => e.html).join('') :
+      '<div style="padding:16px; text-align:center; color:#00d4aa; font-size:13px;">All systems nominal — no anomalies or trips detected</div>';
+  } catch (e) {}
+}
+
+async function loadMonitorStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const stats = await res.json();
+    document.getElementById('monitorStats').innerHTML = `
+      <div class="stat-card"><div class="value">${(stats.total_readings || 0).toLocaleString()}</div><div class="label">Total Readings</div></div>
+      <div class="stat-card ${stats.total_anomalies > 0 ? 'alert' : 'ok'}"><div class="value">${stats.total_anomalies || 0}</div><div class="label">Anomalies</div></div>
+      <div class="stat-card ${stats.total_trips > 0 ? 'alert' : 'ok'}"><div class="value">${stats.total_trips || 0}</div><div class="label">Trips</div></div>
+      <div class="stat-card"><div class="value">${stats.last_reading ? new Date(stats.last_reading).toLocaleTimeString() : '—'}</div><div class="label">Last Reading</div></div>
+    `;
+  } catch (e) {}
+}
+
+async function loadTrend() {
+  const sensorId = document.getElementById('trendSensorSelect').value;
+  const minutes = document.getElementById('trendWindowSelect').value;
+  if (!sensorId) return;
+
+  const res = await fetch(`/api/live/trend/${sensorId}?minutes=${minutes}`);
+  const data = await res.json();
+
+  const sensor = sensors.find(s => s.sensor_id === sensorId) || {};
+  const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
+  const values = data.map(d => d.value);
+
+  if (trendChart) trendChart.destroy();
+
+  const ctx = document.getElementById('trendChart').getContext('2d');
+
+  // Color each segment based on threshold proximity
+  const alarmHigh = sensor.alarm_high;
+  const tripHigh = sensor.trip_high;
+  const alarmLow = sensor.alarm_low;
+  const tripLow = sensor.trip_low;
+  const normalMax = sensor.normal_max;
+  const normalMin = sensor.normal_min;
+
+  // Per-point colors: green=normal, amber=alarm zone, red=trip zone
+  const segmentColors = values.map(v => {
+    if ((tripHigh && v >= tripHigh) || (tripLow && v <= tripLow)) return '#ff4757';
+    if ((alarmHigh && v >= alarmHigh) || (alarmLow && v <= alarmLow)) return '#ffb020';
+    if ((normalMax && v > normalMax) || (normalMin && v < normalMin)) return '#b8cc60';
+    return '#00d4aa';
+  });
+
+  // Per-point fill colors (transparent versions)
+  const segmentBgs = segmentColors.map(c => {
+    if (c === '#ff4757') return 'rgba(255,71,87,0.15)';
+    if (c === '#ffb020') return 'rgba(255,176,32,0.1)';
+    if (c === '#b8cc60') return 'rgba(184,204,96,0.08)';
+    return 'rgba(0,212,170,0.08)';
+  });
+
+  // Use segment coloring via Chart.js scriptable options
+  const datasets = [{
+    label: `${sensorId} — ${sensor.sensor_name || ''}`,
+    data: values,
+    segment: {
+      borderColor: ctx2 => {
+        const idx = ctx2.p1DataIndex;
+        return segmentColors[idx] || '#00d4aa';
+      },
+      backgroundColor: ctx2 => {
+        const idx = ctx2.p1DataIndex;
+        return segmentBgs[idx] || 'rgba(0,212,170,0.08)';
+      }
+    },
+    borderColor: segmentColors[segmentColors.length - 1] || '#00d4aa',
+    backgroundColor: segmentBgs[segmentBgs.length - 1] || 'rgba(0,212,170,0.08)',
+    pointBackgroundColor: segmentColors,
+    pointBorderColor: segmentColors.map((c, i) => i === values.length - 1 ? '#ffffff' : c),
+    borderWidth: 2.5,
+    pointRadius: values.map((_, i) => i === values.length - 1 ? 6 : 0),
+    pointHoverRadius: values.map((_, i) => i === values.length - 1 ? 8 : 4),
+    pointBorderWidth: values.map((_, i) => i === values.length - 1 ? 2 : 0),
+    fill: true,
+    tension: 0.3
+  }];
+
+  // Threshold lines
+  if (alarmHigh) datasets.push({
+    label: 'Alarm High (' + alarmHigh + ')',
+    data: Array(values.length).fill(alarmHigh),
+    borderColor: 'rgba(255,176,32,0.5)', borderWidth: 1.5, borderDash: [6,4], pointRadius: 0, fill: false
+  });
+  if (tripHigh) datasets.push({
+    label: 'Trip High (' + tripHigh + ')',
+    data: Array(values.length).fill(tripHigh),
+    borderColor: 'rgba(255,71,87,0.5)', borderWidth: 1.5, borderDash: [4,3], pointRadius: 0, fill: false
+  });
+  if (alarmLow) datasets.push({
+    label: 'Alarm Low (' + alarmLow + ')',
+    data: Array(values.length).fill(alarmLow),
+    borderColor: 'rgba(255,176,32,0.5)', borderWidth: 1.5, borderDash: [6,4], pointRadius: 0, fill: false
+  });
+  if (tripLow) datasets.push({
+    label: 'Trip Low (' + tripLow + ')',
+    data: Array(values.length).fill(tripLow),
+    borderColor: 'rgba(255,71,87,0.5)', borderWidth: 1.5, borderDash: [4,3], pointRadius: 0, fill: false
+  });
+
+  // Normal range band
+  if (normalMin != null && normalMax != null) {
+    datasets.push({
+      label: 'Normal Range',
+      data: Array(values.length).fill(normalMax),
+      borderColor: 'transparent', backgroundColor: 'rgba(0,212,170,0.05)',
+      pointRadius: 0, fill: { target: '+1', above: 'rgba(0,212,170,0.05)' }
+    });
+    datasets.push({
+      label: '',
+      data: Array(values.length).fill(normalMin),
+      borderColor: 'rgba(0,212,170,0.15)', backgroundColor: 'transparent',
+      borderWidth: 1, borderDash: [2,4], pointRadius: 0, fill: false
+    });
+  }
+
+  // Plugin: blinking glow ring on the last data point
+  const lastPointBlinker = {
+    id: 'lastPointBlinker',
+    afterDraw(chart) {
+      const ds = chart.data.datasets[0];
+      if (!ds || !ds.data || ds.data.length === 0) return;
+      const meta = chart.getDatasetMeta(0);
+      const lastPt = meta.data[meta.data.length - 1];
+      if (!lastPt) return;
+
+      const ctx = chart.ctx;
+      const x = lastPt.x, y = lastPt.y;
+      const color = ds.pointBackgroundColor
+        ? (Array.isArray(ds.pointBackgroundColor) ? ds.pointBackgroundColor[ds.data.length - 1] : ds.pointBackgroundColor)
+        : '#00d4aa';
+
+      // Pulsing ring — uses time for smooth animation
+      const t = (Date.now() % 2000) / 2000;
+      const pulseRadius = 6 + Math.sin(t * Math.PI * 2) * 4;
+      const pulseAlpha = 0.6 - Math.sin(t * Math.PI * 2) * 0.4;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, pulseRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = color.replace(')', `,${pulseAlpha})`).replace('rgb', 'rgba').replace('rgba(', 'rgba(').replace('#', '');
+      // Convert hex to rgba for the ring
+      const hex = color.replace('#', '');
+      const r = parseInt(hex.substring(0,2), 16) || 0;
+      const g = parseInt(hex.substring(2,4), 16) || 0;
+      const b = parseInt(hex.substring(4,6), 16) || 0;
+      ctx.strokeStyle = `rgba(${r},${g},${b},${pulseAlpha})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Outer glow
+      ctx.beginPath();
+      ctx.arc(x, y, pulseRadius + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${r},${g},${b},${pulseAlpha * 0.3})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  trendChart = new Chart(ctx, {
+    type: 'line', data: { labels, datasets },
+    plugins: [lastPointBlinker],
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: false,
+      interaction: { intersect: false, mode: 'index' },
+      scales: {
+        x: { ticks: { color: '#5a6e82', maxTicksLimit: 15, font: { size: 11 } }, grid: { color: '#141c28' } },
+        y: { ticks: { color: '#5a6e82', font: { size: 11 } }, grid: { color: '#141c28' } }
+      },
+      plugins: {
+        legend: { labels: { color: '#8b9bb4', font: { size: 11 }, usePointStyle: true, pointStyle: 'line' } },
+        tooltip: {
+          backgroundColor: '#131a24', borderColor: '#1e2d3d', borderWidth: 1,
+          titleColor: '#e8ecf1', bodyColor: '#c5cdd8', bodyFont: { size: 12 },
+          callbacks: {
+            afterBody: function(items) {
+              if (!items.length || items[0].datasetIndex !== 0) return '';
+              const val = items[0].parsed.y;
+              let status = 'NORMAL';
+              if ((tripHigh && val >= tripHigh) || (tripLow && val <= tripLow)) status = 'TRIP';
+              else if ((alarmHigh && val >= alarmHigh) || (alarmLow && val <= alarmLow)) status = 'ALARM';
+              else if ((normalMax && val > normalMax) || (normalMin && val < normalMin)) status = 'ELEVATED';
+              else status = 'NORMAL';
+              return 'Status: ' + status;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // Start blink animation loop
+  if (!window._trendBlinkInterval) {
+    window._trendBlinkInterval = setInterval(() => {
+      if (trendChart && currentTab === 'monitor') {
+        trendChart.draw();
+      }
+    }, 50);
+  }
+}
+
+async function refreshTrendInPlace() {
+  // Smooth in-place chart update — no destroy/rebuild
+  if (!trendChart) return;
+  const sensorId = document.getElementById('trendSensorSelect').value;
+  const minutes = document.getElementById('trendWindowSelect').value;
+  if (!sensorId) return;
+
+  try {
+    const res = await fetch(`/api/live/trend/${sensorId}?minutes=${minutes}`);
+    const data = await res.json();
+    if (!data.length) return;
+
+    const sensor = sensors.find(s => s.sensor_id === sensorId) || {};
+    const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
+    const values = data.map(d => d.value);
+
+    const alarmHigh = sensor.alarm_high;
+    const tripHigh = sensor.trip_high;
+    const alarmLow = sensor.alarm_low;
+    const tripLow = sensor.trip_low;
+    const normalMax = sensor.normal_max;
+    const normalMin = sensor.normal_min;
+
+    // Recompute segment colors
+    const segmentColors = values.map(v => {
+      if ((tripHigh && v >= tripHigh) || (tripLow && v <= tripLow)) return '#ff4757';
+      if ((alarmHigh && v >= alarmHigh) || (alarmLow && v <= alarmLow)) return '#ffb020';
+      if ((normalMax && v > normalMax) || (normalMin && v < normalMin)) return '#b8cc60';
+      return '#00d4aa';
+    });
+    const segmentBgs = segmentColors.map(c => {
+      if (c === '#ff4757') return 'rgba(255,71,87,0.15)';
+      if (c === '#ffb020') return 'rgba(255,176,32,0.1)';
+      if (c === '#b8cc60') return 'rgba(184,204,96,0.08)';
+      return 'rgba(0,212,170,0.08)';
+    });
+
+    // Point radius: 0 for all except last point which is prominent
+    const pointRadii = values.map((_, i) => i === values.length - 1 ? 6 : 0);
+    const pointHoverRadii = values.map((_, i) => i === values.length - 1 ? 8 : 4);
+
+    // Update main dataset in place
+    const ds = trendChart.data.datasets[0];
+    trendChart.data.labels = labels;
+    ds.data = values;
+    ds.pointBackgroundColor = segmentColors;
+    ds.pointBorderColor = segmentColors.map((c, i) => i === values.length - 1 ? '#ffffff' : c);
+    ds.pointRadius = pointRadii;
+    ds.pointHoverRadius = pointHoverRadii;
+    ds.pointBorderWidth = values.map((_, i) => i === values.length - 1 ? 2 : 0);
+    ds.borderColor = segmentColors[segmentColors.length - 1] || '#00d4aa';
+    ds.backgroundColor = segmentBgs[segmentBgs.length - 1] || 'rgba(0,212,170,0.08)';
+
+    // Update threshold lines
+    trendChart.data.datasets.forEach((d, i) => {
+      if (i === 0) return; // skip main dataset
+      if (d.data && d.data.length !== values.length) {
+        const val = d.data[0];
+        d.data = Array(values.length).fill(val);
+      }
+    });
+
+    trendChart.update('none'); // no animation = smooth
+
+    // Blink the last point
+    const lastPointEl = document.getElementById('trend-last-point-blinker');
+    if (!lastPointEl) {
+      // Add a CSS blinker overlay — handled by the point itself via animation below
+    }
+  } catch (e) {}
+}
+
+// ── Auto Refresh ──
+async function refresh() {
+  const ind = document.getElementById('refreshIndicator');
+  ind.classList.add('loading');
+  ind.textContent = 'Refreshing...';
+
+  // Always keep scenarios and sensors fresh (needed by other tabs)
+  if (!scenarios.length) await loadScenarios();
+  if (!sensors.length) await loadSensors();
+
+  if (currentTab === 'monitor') {
+    await loadEquipment();  // refresh equipment state
+    await loadLatestReadings();
+    await loadEvents();
+    await loadMonitorStats();
+    await refreshTrendInPlace();
+    // Auto-investigate new trips silently
+    fetch('/api/investigate/auto').catch(() => {});
+  } else if (currentTab === 'equipment') {
+    await loadEquipment();
+  }
+  // sensors/scenarios tabs only refresh on tab switch
+
+  ind.classList.remove('loading');
+  ind.textContent = 'Auto-refresh: 2s';
+}
+
+// ── Init ──
+// ── Genie Chat ──
+let genieConversationId = null;
+let geniePolling = false;
+
+function genieNewChat() {
+  genieConversationId = null;
+  document.getElementById('genieChat').innerHTML = '';
+  document.getElementById('genieSuggestions').style.display = '';
+  document.getElementById('genieInput').value = '';
+  document.getElementById('genieInput').focus();
+}
+
+async function askGenie(prefillQuestion) {
+  const input = document.getElementById('genieInput');
+  const question = prefillQuestion || input.value.trim();
+  if (!question || geniePolling) return;
+
+  input.value = '';
+  document.getElementById('genieSuggestions').style.display = 'none';
+
+  // Add user message
+  const chat = document.getElementById('genieChat');
+  chat.innerHTML += `<div class="genie-msg user"><div class="msg-label">You</div><div class="msg-bubble">${escapeHtml(question)}</div></div>`;
+
+  // Add thinking indicator
+  const thinkingId = 'thinking-' + Date.now();
+  chat.innerHTML += `<div class="genie-msg assistant" id="${thinkingId}"><div class="msg-label">Genie</div><div class="msg-bubble"><div class="msg-thinking"><div class="dots"><span></span><span></span><span></span></div> Analyzing your question...</div></div></div>`;
+  chat.scrollTop = chat.scrollHeight;
+
+  // Disable input
+  geniePolling = true;
+  document.querySelector('.genie-send').disabled = true;
+
+  try {
+    let result;
+    if (!genieConversationId) {
+      // Start new conversation
+      result = await fetch('/api/genie/start', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question})
+      }).then(r => r.json());
+
+      genieConversationId = result.conversation_id;
+    } else {
+      // Send follow-up
+      result = await fetch('/api/genie/message', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({conversation_id: genieConversationId, question})
+      }).then(r => r.json());
+    }
+
+    if (result.error) {
+      replaceThinking(thinkingId, `<div class="msg-error">Error: ${escapeHtml(result.error)}</div>`);
+      return;
+    }
+
+    const messageId = result.message_id || result.id;
+    if (!genieConversationId) genieConversationId = result.conversation_id;
+
+    // Poll for completion
+    await pollGenieMessage(genieConversationId, messageId, thinkingId, question);
+
+  } catch (e) {
+    replaceThinking(thinkingId, `<div class="msg-error">Failed to connect to Genie: ${escapeHtml(e.message)}</div>`);
+  } finally {
+    geniePolling = false;
+    document.querySelector('.genie-send').disabled = false;
+    document.getElementById('genieInput').focus();
+  }
+}
+
+async function pollGenieMessage(convId, msgId, thinkingId, question) {
+  const maxAttempts = 60; // 60 seconds max
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+
+    const result = await fetch(`/api/genie/poll/${convId}/${msgId}`).then(r => r.json());
+    const status = result.status;
+
+    if (status === 'EXECUTING_QUERY') {
+      document.querySelector(`#${thinkingId} .msg-thinking`).innerHTML =
+        '<div class="dots"><span></span><span></span><span></span></div> Running query...';
+    }
+
+    if (status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED') {
+      let html = '';
+
+      // Extract text content
+      const textContent = result.content || result.text || '';
+      if (textContent) {
+        html += `<div class="msg-description">${formatMarkdown(textContent)}</div>`;
+      }
+
+      // Process attachments
+      const attachments = result.attachments || [];
+      for (let ai = 0; ai < attachments.length; ai++) {
+        const att = attachments[ai];
+
+        // Show description/text from attachment
+        if (att.text && att.text.content) {
+          html += `<div class="msg-description">${formatMarkdown(att.text.content)}</div>`;
+        }
+
+        // Show SQL query (collapsible) and results (prominent)
+        if (att.query && att.query.query) {
+          // Fetch query results FIRST — show data prominently
+          try {
+            const qr = await fetch(`/api/genie/query/${convId}/${msgId}/${ai}`).then(r => r.json());
+            if (qr.columns && qr.data_array) {
+              html += renderGenieTable(qr.columns, qr.data_array);
+            } else if (qr.statement_response) {
+              const sr = qr.statement_response;
+              const cols = (sr.manifest || {}).schema || {};
+              const columns = (cols.columns || []).map(c => c.name);
+              const rows = ((sr.result || {}).data_array || []);
+              if (columns.length && rows.length) {
+                html += renderGenieTable(columns.map(c => ({name: c})), rows);
+              }
+            }
+          } catch (e) {
+            html += `<div class="msg-description" style="color:#5a6e82;">Query result not available</div>`;
+          }
+
+          // SQL query as collapsible detail
+          const sqlId = 'sql-' + Date.now() + '-' + ai;
+          html += `<div class="msg-sql-toggle" onclick="document.getElementById('${sqlId}').classList.toggle('open'); this.querySelector('.arrow').classList.toggle('open');">
+            <span class="arrow">&#9654;</span> View generated SQL
+          </div>
+          <div class="msg-sql" id="${sqlId}">${escapeHtml(att.query.query)}</div>`;
+
+          // Show query description if available
+          if (att.query.description) {
+            html += `<div class="msg-description">${formatMarkdown(att.query.description)}</div>`;
+          }
+        }
+      }
+
+      if (status === 'FAILED') {
+        html += `<div class="msg-error">Query failed. Try rephrasing your question.</div>`;
+      }
+
+      if (!html) {
+        html = '<div class="msg-description">No results found. Try a different question.</div>';
+      }
+
+      // Generate contextual follow-up questions
+      const followups = getFollowUpQuestions(question, attachments);
+      if (followups.length > 0) {
+        html += `<div class="msg-followups">
+          <div class="followup-label">Follow-up questions:</div>
+          ${followups.map(q => `<button class="followup-chip" onclick="askGenie(this.textContent)">${q}</button>`).join('')}
+        </div>`;
+      }
+
+      replaceThinking(thinkingId, html);
+      return;
+    }
+  }
+  replaceThinking(thinkingId, '<div class="msg-error">Request timed out. Please try again.</div>');
+}
+
+function getFollowUpQuestions(question, attachments) {
+  const q = question.toLowerCase();
+  const followups = [];
+
+  // Extract equipment IDs mentioned in results
+  const eqIds = new Set();
+  const sensorIds = new Set();
+  (attachments || []).forEach(att => {
+    // We don't have direct access to data here, so use question context
+  });
+
+  // Status/overview questions → drill into specifics
+  if (q.includes('status') || q.includes('all equipment') || q.includes('health')) {
+    followups.push('Which equipment has the lowest health score?');
+    followups.push('Show me sensors currently in ALARM or TRIP state');
+    followups.push('How many anomalies in the last hour?');
+  }
+
+  // Equipment-specific → deeper investigation
+  if (q.includes('c-301') || q.includes('compressor')) {
+    followups.push('Show vibration trend for C-301 last 30 minutes');
+    followups.push('What is the bearing temperature rate of change for C-301?');
+    followups.push('Has C-301 had any anomalies today?');
+  } else if (q.includes('f-101') || q.includes('furnace')) {
+    followups.push('Show tube temperature trend for F-101 last 30 minutes');
+    followups.push('What is the flue gas O2 reading for F-101?');
+    followups.push('Has F-101 had any trips today?');
+  } else if (q.includes('e-201') || q.includes('exchanger')) {
+    followups.push('What is the approach temperature trend for E-201?');
+    followups.push('Show pressure drop history for E-201');
+    followups.push('Is E-201 showing signs of fouling?');
+  } else if (q.includes('p-401') || q.includes('pump')) {
+    followups.push('Show vibration and seal pressure for P-401');
+    followups.push('What is the flow rate trend for P-401?');
+    followups.push('Has P-401 had any anomalies?');
+  } else if (q.includes('v-501') || q.includes('vessel') || q.includes('drum')) {
+    followups.push('Show level trend for V-501 last 30 minutes');
+    followups.push('What is the pressure reading for V-501?');
+    followups.push('Is V-501 level approaching alarm limits?');
+  }
+
+  // Anomaly questions → root cause
+  if (q.includes('anomal')) {
+    followups.push('Which equipment has the most anomalies?');
+    followups.push('Show the sensor trend for the most recent anomaly');
+    followups.push('What are the alarm thresholds for the affected sensors?');
+  }
+
+  // Trip questions → investigation
+  if (q.includes('trip') || q.includes('shutdown')) {
+    followups.push('Show sensor readings 30 minutes before the trip');
+    followups.push('Were there any anomalies before the trip?');
+    followups.push('What are the trip limits for this equipment?');
+  }
+
+  // Trend/rate questions → broader context
+  if (q.includes('trend') || q.includes('rate') || q.includes('history')) {
+    followups.push('Compare this sensor against its alarm thresholds');
+    followups.push('Show the 5-minute moving average');
+    followups.push('What is the health score for this equipment?');
+  }
+
+  // Sensor-specific
+  if (q.includes('sensor') || q.includes('reading') || q.includes('outside normal')) {
+    followups.push('What is the percent of alarm for all sensors?');
+    followups.push('Show sensors sorted by how close they are to alarm limits');
+    followups.push('Which equipment has degraded sensors?');
+  }
+
+  // Generic fallbacks if nothing matched
+  if (followups.length === 0) {
+    followups.push('What is the current status of all equipment?');
+    followups.push('Which sensors are outside normal range?');
+    followups.push('Show me anomalies in the last 30 minutes');
+  }
+
+  // Return max 3
+  return followups.slice(0, 3);
+}
+
+function renderGenieTable(columns, rows) {
+  if (!columns || !rows || rows.length === 0) return '<div class="msg-description">No data returned.</div>';
+
+  const colNames = columns.map(c => typeof c === 'string' ? c : (c.name || c));
+  let html = `<div class="msg-row-count">${rows.length} row${rows.length !== 1 ? 's' : ''} returned</div>`;
+  html += '<div class="msg-table-wrap"><table><thead><tr>';
+  colNames.forEach(c => html += `<th>${escapeHtml(c)}</th>`);
+  html += '</tr></thead><tbody>';
+
+  const maxRows = Math.min(rows.length, 100);
+  for (let i = 0; i < maxRows; i++) {
+    html += '<tr>';
+    rows[i].forEach(cell => {
+      let val = cell === null || cell === undefined ? '—' : String(cell);
+      // Highlight status values
+      if (val === 'TRIP') val = '<span style="color:#ff4757; font-weight:600;">TRIP</span>';
+      else if (val === 'ALARM') val = '<span style="color:#ffb020; font-weight:600;">ALARM</span>';
+      else if (val === 'ELEVATED' || val === 'ABOVE_NORMAL') val = '<span style="color:#b8cc60;">ELEVATED</span>';
+      else if (val === 'NORMAL') val = '<span style="color:#00d4aa;">NORMAL</span>';
+      else if (val === 'HIGH') val = '<span style="color:#ff6b35; font-weight:600;">HIGH</span>';
+      else if (val === 'MEDIUM') val = '<span style="color:#ffb020;">MEDIUM</span>';
+      else if (val.startsWith('FAULT:')) val = `<span style="color:#ff4757; font-weight:600;">${escapeHtml(val)}</span>`;
+      else val = escapeHtml(val);
+      html += `<td>${val}</td>`;
+    });
+    html += '</tr>';
+  }
+  html += '</tbody></table></div>';
+  if (rows.length > 100) html += `<div class="msg-row-count">${rows.length - 100} more rows not shown.</div>`;
+  return html;
+}
+
+function replaceThinking(thinkingId, html) {
+  const el = document.getElementById(thinkingId);
+  if (el) {
+    el.querySelector('.msg-bubble').innerHTML = html;
+    document.getElementById('genieChat').scrollTop = document.getElementById('genieChat').scrollHeight;
+  }
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatMarkdown(text) {
+  if (!text) return '';
+  let html = escapeHtml(text);
+  // Bold
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  // Headers (lines starting with # or numbered like "1. **TITLE**")
+  html = html.replace(/^#{1,3}\s+(.+)$/gm, '<h3 style="color:#ff6b35; margin:14px 0 6px;">$1</h3>');
+  // Numbered section headers
+  html = html.replace(/^(\d+)\.\s+<strong>(.+?)<\/strong>/gm, '<h3 style="color:#ff6b35; margin:14px 0 6px;">$1. $2</h3>');
+  // Bullet points
+  html = html.replace(/^[-•]\s+(.+)$/gm, '<li style="margin-bottom:4px;">$1</li>');
+  html = html.replace(/(<li.*<\/li>\n?)+/g, '<ul style="padding-left:20px; margin:8px 0;">$&</ul>');
+  // Line breaks
+  html = html.replace(/\n/g, '<br>');
+  // Clean up double breaks
+  html = html.replace(/<br><br>/g, '</p><p style="margin:8px 0;">');
+  return html;
+}
+
+// ── Investigations ──
+async function loadInvestigations() {
+  try {
+    const res = await fetch('/api/investigations');
+    const investigations = await res.json();
+    const container = document.getElementById('investigationsContainer');
+    if (!container) return;
+
+    if (!investigations.length) {
+      container.innerHTML = '<div style="padding:40px; text-align:center; color:#5a6e82;"><div style="margin-bottom:12px;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#5a6e82" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><div style="font-size:16px;">No investigations yet</div><div style="font-size:13px; margin-top:8px;">Investigations are auto-generated when equipment trips occur.<br>Inject a fault to trigger one.</div></div>';
+      return;
+    }
+
+    container.innerHTML = investigations.map((inv, i) => {
+      const sops = JSON.parse(inv.sops_referenced || '[]');
+      const incidents = JSON.parse(inv.similar_incidents || '[]');
+      const reportHtml = formatMarkdown(inv.report);
+
+      return `<div class="inv-card">
+        <div class="inv-header" onclick="this.nextElementSibling.classList.toggle('open'); this.querySelector('.eq-arrow').classList.toggle('open');">
+          <div>
+            <div class="inv-title">
+              <span class="eq-arrow ${i === 0 ? 'open' : ''}" style="color:#5a6e82; font-size:12px; margin-right:8px;">&#9654;</span>
+              ${inv.equipment_id} — ${inv.equipment_name}
+            </div>
+            <div class="inv-meta">Trip at ${inv.tripped_at || '?'} | Trigger: ${inv.trigger_sensor} = ${inv.trigger_value} (limit: ${inv.trip_limit}) | Generated: ${inv.generated_at || '?'}</div>
+          </div>
+          <div class="inv-badge">TRIP</div>
+        </div>
+        <div class="inv-body ${i === 0 ? 'open' : ''}">
+          ${inv.report_file ? `<div style="margin-bottom:16px;">
+            <a href="/api/report/${inv.report_file}" target="_blank"
+              style="display:inline-flex; align-items:center; gap:8px; background:#ff6b35; color:white; text-decoration:none; padding:10px 20px; border-radius:6px; font-size:13px; font-weight:600;">
+              Open Full Investigation Report
+            </a>
+            <span style="margin-left:12px; font-size:12px; color:#5a6e82;">${inv.report_file}</span>
+          </div>` : ''}
+          <div class="inv-report">${reportHtml}</div>
+          <div class="inv-refs">
+            <div class="inv-ref-section">
+              <h4>Referenced SOPs</h4>
+              <ul>${sops.map(s => `<li><strong>${s.doc_id}</strong>: ${s.title}</li>`).join('') || '<li>None</li>'}</ul>
+            </div>
+            <div class="inv-ref-section">
+              <h4>Similar Past Incidents</h4>
+              <ul>${incidents.map(s => `<li><strong>${s.doc_id}</strong>: ${s.title}</li>`).join('') || '<li>None</li>'}</ul>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    log.error && log.error(e);
+  }
+}
+
+async function triggerAutoInvestigate() {
+  const btn = event.target;
+  btn.textContent = 'Checking...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/investigate/auto');
+    const data = await res.json();
+    if (data.investigated && data.investigated.length > 0) {
+      btn.textContent = `${data.investigated.length} new investigation(s)!`;
+      btn.style.background = '#00d4aa';
+      loadInvestigations();
+    } else {
+      btn.textContent = 'No new trips';
+      btn.style.background = '#1e2d3d';
+    }
+  } catch (e) {
+    btn.textContent = 'Error';
+    btn.style.background = '#ff4757';
+  }
+  setTimeout(() => {
+    btn.textContent = 'Check for New Trips';
+    btn.style.background = '#ff6b35';
+    btn.disabled = false;
+  }, 3000);
+}
+
+// ── Init ──
+async function init() {
+  await loadScenarios();
+  await loadSensors();
+  await loadEquipment();
+  await loadLatestReadings();
+  await loadEvents();
+  await loadMonitorStats();
+}
+
+init();
+setInterval(refresh, 2000);
+
+// Close config dropdown when clicking outside
+document.addEventListener('click', (e) => {
+  const dd = document.getElementById('configDropdown');
+  if (dd && !e.target.closest('.config-menu-wrap')) dd.classList.remove('show');
+});
+</script>
+</body>
+</html>
